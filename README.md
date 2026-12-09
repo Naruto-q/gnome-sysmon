@@ -1,6 +1,6 @@
 # sysmon
 
-GNOME Shell 的系统监控悬浮窗：CPU、内存、实时上下行网速，外加当地气温。
+Linux（GNOME 桌面）系统监控悬浮窗：CPU、内存、实时上下行网速，外加当地气温。
 
 ![license](https://img.shields.io/badge/license-MIT-blue)
 ![GNOME%20Shell](https://img.shields.io/badge/GNOME%20Shell-45%20--%2051-4a86cf)
@@ -48,7 +48,7 @@ bash gnome-sysmon/install.sh --status
 - 悬浮窗按住左键拖动即可挪位，位置自动记住
 - 打开设置：在扩展管理器里点 **System Monitor** 的齿轮，或执行
   `gnome-extensions prefs sysmon@local`
-- 天气城市支持中文（如 `青岛`），默认 `Rizhao`
+- 天气城市支持中文（如 `青岛`）或拼音（如 `Qingdao`）
 
 ## 卸载
 
