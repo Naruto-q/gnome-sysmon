@@ -100,7 +100,7 @@ gsettings get org.gnome.shell.disable-user-extensions   # 必须是 false
 ### 方式一：git clone（推荐）
 
 ```bash
-git clone https://github.com/<你的用户名>/gnome-sysmon.git ~/soft/sysmon
+git clone https://github.com/Naruto-q/gnome-sysmon.git ~/soft/sysmon
 bash ~/soft/sysmon/install.sh
 # 然后注销并重新登录
 ```
@@ -180,3 +180,10 @@ bash install.sh --uninstall
 ## 六、许可证
 
 [MIT](LICENSE)。随意使用、修改、再分发，保留版权声明即可。
+
+---
+
+## 七、开发说明
+
+本项目在开发过程中借助 AI（DeepSeek）辅助编写与调试部分代码，
+所有代码均经人工审阅并在实机（GNOME Shell 50.1 / Wayland）验证后发布。
