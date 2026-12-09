@@ -1,0 +1,7 @@
+{
+  "uuid": "sysmon@local",
+  "name": "System Monitor",
+  "description": "Shows CPU load, memory usage, download and upload throughput separately as a draggable floating widget, or in the panel.",
+  "shell-version": ["45", "46", "47", "48", "49", "50", "51"],
+  "version": 6
+}
