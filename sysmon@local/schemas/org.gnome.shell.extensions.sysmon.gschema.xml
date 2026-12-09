@@ -45,7 +45,7 @@
       <description>Show local temperature and condition on the floating widget.</description>
     </key>
     <key name="weather-city" type="s">
-      <default>'Rizhao'</default>
+      <default>'Beijing'</default>
       <summary>Weather city</summary>
       <description>City name for wttr.in, e.g. Qingdao, Beijing, Shanghai. Ignored when lat/lon are set.</description>
     </key>

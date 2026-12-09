@@ -11,7 +11,7 @@ const SCHEMA_ID = 'org.gnome.shell.extensions.sysmon';
 const DEFAULT_INTERVAL = 5;
 const DEFAULT_M_K = 1500;
 const DEFAULT_NET_MS = 2500;   // 网速默认 2.5 秒
-const DEFAULT_WEATHER_CITY = 'Rizhao';
+const DEFAULT_WEATHER_CITY = 'Beijing';
 const DEFAULT_WEATHER_MIN = 60; // 天气默认 1 小时
 const SKIP_IFACES = ['lo', 'docker0'];
 
