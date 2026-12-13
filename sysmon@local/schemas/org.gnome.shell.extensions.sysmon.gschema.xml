@@ -42,7 +42,12 @@
     <key name="weather-enabled" type="b">
       <default>true</default>
       <summary>Show weather</summary>
-      <description>Show local temperature and condition on the floating widget.</description>
+      <description>Show local temperature and condition on the floating widget and in the panel.</description>
+    </key>
+    <key name="weather-in-panel" type="b">
+      <default>true</default>
+      <summary>Show weather in panel</summary>
+      <description>Append the local temperature as an extra column in the top panel indicator.</description>
     </key>
     <key name="weather-city" type="s">
       <default>'Beijing'</default>
@@ -75,6 +80,12 @@
       <range min="500" max="10000"/>
       <summary>Network refresh interval in ms</summary>
       <description>Milliseconds between network throughput updates.</description>
+    </key>
+    <key name="panel-font-size" type="i">
+      <default>13</default>
+      <range min="8" max="18"/>
+      <summary>Panel font size</summary>
+      <description>Font size in px for the two-column panel indicator. The panel button height follows automatically.</description>
     </key>
   </schema>
 </schemalist>

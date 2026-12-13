@@ -112,7 +112,9 @@ export default class SysMonPreferences extends ExtensionPreferences {
         const weather = new Adw.PreferencesGroup({title: '天气温度'});
         weatherPage.add(weather);
         weather.add(this._switch(settings, 'weather-enabled', '显示天气',
-            '在悬浮窗顶部显示本地温度和天气'));
+            '显示本地温度和天气'));
+        weather.add(this._switch(settings, 'weather-in-panel', '顶栏也显示天气',
+            '在顶栏面板右侧追加一列温度（悬浮窗与顶栏可分别开关）'));
 
         // 立即刷新按钮：自增 weather-refresh-tick，扩展监听到变化就重新拉天气
         const refreshRow = new Adw.ActionRow({

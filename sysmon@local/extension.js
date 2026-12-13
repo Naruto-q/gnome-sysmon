@@ -104,10 +104,22 @@ export default class SysMon extends Extension {
         this._chromeFallback = false;
         this._float = null;
         this._floatDown = null;
+        this._floatDownVal = null;
         this._floatUp = null;
+        this._floatUpVal = null;
+        this._floatCpu = null;
+        this._floatMem = null;
         this._floatSub = null;
         this._indicator = null;
         this._panelLabel = null;
+        this._panelUp = null;
+        this._panelUpVal = null;
+        this._panelDown = null;
+        this._panelDownVal = null;
+        this._panelCpu = null;
+        this._panelMem = null;
+        this._panelTemp = null;
+        this._panelFallbackLabel = null;
         this._floatTemp = null;
 
         this._settings = this._loadSettings();
@@ -264,7 +276,12 @@ export default class SysMon extends Extension {
             s.connect('changed::panel-enabled', () => this._rebuild()),
             s.connect('changed::floating-enabled', () => this._rebuild()),
             s.connect('changed::net-refresh-ms', () => this._restartNetTimer()),
-            s.connect('changed::weather-enabled', () => this._restartWeather()),
+            s.connect('changed::panel-font-size', () => this._rebuild()),
+            s.connect('changed::weather-enabled', () => {
+                this._restartWeather();
+                this._rebuild();
+            }),
+            s.connect('changed::weather-in-panel', () => this._rebuild()),
             s.connect('changed::weather-city', () => this._restartWeather()),
             s.connect('changed::weather-refresh-min', () => this._restartWeather()),
             s.connect('changed::weather-refresh-tick', () => this._fetchWeather()),
@@ -338,8 +355,17 @@ export default class SysMon extends Extension {
         return Math.min(100, Math.max(10, this._int('floating-opacity', 60)));
     }
 
+    _panelFontSize() {
+        return Math.min(18, Math.max(8, this._int('panel-font-size', 13)));
+    }
+
     _weatherEnabled() {
         return this._bool('weather-enabled', true);
+    }
+
+    // 顶栏面板上是否也显示天气（与悬浮窗开关独立）
+    _weatherInPanel() {
+        return this._weatherEnabled() && this._bool('weather-in-panel', true);
     }
 
     _weatherCity() {
@@ -403,6 +429,14 @@ export default class SysMon extends Extension {
             this._indicator = null;
         }
         this._panelLabel = null;
+        this._panelUp = null;
+        this._panelUpVal = null;
+        this._panelDown = null;
+        this._panelDownVal = null;
+        this._panelCpu = null;
+        this._panelMem = null;
+        this._panelTemp = null;
+        this._panelFallbackLabel = null;
 
         if (this._float) {
             try {
@@ -418,11 +452,100 @@ export default class SysMon extends Extension {
             this._float = null;
         }
         this._floatDown = null;
+        this._floatDownVal = null;
         this._floatUp = null;
+        this._floatUpVal = null;
+        this._floatCpu = null;
+        this._floatMem = null;
         this._floatSub = null;
         this._floatTemp = null;
         this._dragGesture = null;
         this._chromeFallback = false;
+    }
+
+    // 三列网格：箭头 | 数值 | CPU/内存。
+    // 箭头必须单独占一列：原来「↑ 16K」是一个 label，右对齐后两个数字宽度
+    // 不同（16K vs 178K），箭头就被挤得左右错位。拆成独立列后 ↑↓ 永远对齐。
+    // 数值列左对齐：两行数字起点固定，箭头到数字的间距也就恒定了。
+    // 注意：这个 GNOME 版本上 St.BoxLayout 的 vertical 属性不生效（实测三只
+    // BoxLayout 全被排成横向），所以用 Clutter.GridLayout 显式指定行列。
+    // 面板用主题默认字色（浅色面板上彩色看不清），悬浮窗用彩色。
+    _buildGrid({netSize = 13, sysSize = 12, gap = 14, colored = true, tempSize = 0,
+        tempPlace = 'top'} = {}) {
+        // 列间距统一 4px（箭头↔数字）；数字↔CPU 的间距靠数值 label 的
+        // padding-right 补足。用 padding 而不是 margin，是因为 StWidget 的
+        // padding 一定计入 preferred size，margin 在 GridLayout 里不保证生效
+        const colGap = 4;
+        const layout = new Clutter.GridLayout({column_spacing: colGap, row_spacing: 0});
+        const box = new St.Widget({layout_manager: layout});
+
+        const upColor = colored ? 'color: #ffc46b;' : '';
+        const downColor = colored ? 'color: #8ecfff;' : '';
+        const sysColor = colored ? 'color: rgba(255,255,255,0.85);' : '';
+        const padRight = Math.max(2, gap - colGap);
+        const netStyle = c => `${c} font-size: ${netSize}px; font-weight: 500;`;
+        const valStyle = c => `${c} padding-right: ${padRight}px; ` +
+            `font-size: ${netSize}px; font-weight: 500;`;
+        const sysStyle = `${sysColor} font-size: ${sysSize}px; font-weight: 500;`;
+
+        let row = 0;
+        let temp = null;
+        let colBase = 0;
+        if (tempSize > 0) {
+            // 三种摆法：
+            //   tempPlace='top'   —— 悬浮窗：温度独占顶部一整行，横跨三列
+            //   tempPlace='left'  —— 顶栏面板：温度作为第 1 列，纵向居中贴左边
+            //   tempPlace='right' —— 顶栏面板：温度作为最后一列，贴右边
+            // 面板不能用 'top'：面板只有 48px 高，三行文字会把胶囊顶出去。
+            // 面板也用主题默认字色（colored=false 时不要白色），否则浅色面板上看不见。
+            const isSide = tempPlace === 'left' || tempPlace === 'right';
+            const isLeft = tempPlace === 'left';
+            const tempColor = colored ? 'color: #ffffff;' : '';
+            // 侧边列：靠内侧留 gap 做间隔（左边贴箭头前，右边跟在内存后）
+            const sidePad = isLeft ? `padding-right: ${gap}px;` : `padding-left: ${gap}px;`;
+            temp = new St.Label({
+                text: '— °C',
+                x_align: isSide ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER,
+                y_align: Clutter.ActorAlign.CENTER,
+                style: `${tempColor} font-size: ${tempSize}px; font-weight: 600;` +
+                    (isSide ? sidePad : ''),
+            });
+            if (isSide) {
+                layout.attach(temp, isLeft ? 0 : 3, 0, 1, 2);
+                // 天气占了第 1 列时，箭头/数值/CPU 整体右移一列
+                if (isLeft)
+                    colBase = 1;
+            } else {
+                layout.attach(temp, 0, 0, 3, 1);
+                row = 1;
+            }
+        }
+
+        const mk = (text, align, style) => new St.Label({
+            text,
+            x_align: align,
+            y_align: Clutter.ActorAlign.CENTER,
+            style,
+        });
+
+        // 箭头：右对齐 + 同字号，↑↓ 字符宽度一致，两行必然对齐
+        const up = mk('↑', Clutter.ActorAlign.END, netStyle(upColor));
+        const down = mk('↓', Clutter.ActorAlign.END, netStyle(downColor));
+        // 数值：左对齐 —— 两行数字起点固定在同一个 x，右边长短不齐无所谓；
+        // 右边留 padding 把 CPU/内存推远（右对齐时箭头到数字的间距会忽大忽小）
+        const upVal = mk('–', Clutter.ActorAlign.START, valStyle(upColor));
+        const downVal = mk('–', Clutter.ActorAlign.START, valStyle(downColor));
+        const cpu = mk('CPU –', Clutter.ActorAlign.START, sysStyle);
+        const mem = mk('内存 –', Clutter.ActorAlign.START, sysStyle);
+
+        layout.attach(up, colBase, row, 1, 1);
+        layout.attach(upVal, colBase + 1, row, 1, 1);
+        layout.attach(cpu, colBase + 2, row, 1, 1);
+        layout.attach(down, colBase, row + 1, 1, 1);
+        layout.attach(downVal, colBase + 1, row + 1, 1, 1);
+        layout.attach(mem, colBase + 2, row + 1, 1, 1);
+
+        return {box, up, upVal, down, downVal, cpu, mem, temp};
     }
 
     _buildPanel(force = false) {
@@ -430,12 +553,55 @@ export default class SysMon extends Extension {
             return;
 
         this._indicator = new PanelMenu.Button(0.0, 'System Monitor', true);
-        this._panelLabel = new St.Label({
-            text: 'CPU –  内存 –  ↑ –  ↓ –',
-            y_align: Clutter.ActorAlign.CENTER,
-            style: 'padding: 0 10px;',
-        });
-        this._indicator.add_child(this._panelLabel);
+        try {
+            const fs = this._panelFontSize();
+            // 天气列：放在最左边，纵向居中；字号比系统数据小 1px，视觉上退居次要
+            const inPanel = this._weatherInPanel();
+            const grid = this._buildGrid({
+                netSize: fs, sysSize: fs, gap: 12, colored: false,
+                tempSize: inPanel ? Math.max(9, fs - 1) : 0,
+                tempPlace: 'left',
+            });
+            const bin = new St.Bin({
+                child: grid.box,
+                x_align: Clutter.ActorAlign.CENTER,
+                y_align: Clutter.ActorAlign.CENTER,
+                style: 'padding: 0 10px;',
+            });
+            // 两行文字每行约 1.55×字号；按钮得跟着长高，否则胶囊比文字矮一截
+            // （面板 48px，所以封顶 46px）
+            const h = Math.min(46, Math.round(fs * 1.55) * 2 + 6);
+            this._indicator.set_style(`height: ${h}px;`);
+            this._panelLabel = grid.box;
+            this._panelUp = grid.up;
+            this._panelUpVal = grid.upVal;
+            this._panelDown = grid.down;
+            this._panelDownVal = grid.downVal;
+            this._panelCpu = grid.cpu;
+            this._panelMem = grid.mem;
+            this._panelTemp = grid.temp;
+            this._indicator.add_child(bin);
+            this._log(`panel: grid (arrow | net | cpu+mem${inPanel ? ' | weather' : ''})`);
+            this._logGeometry('panel', grid);
+        } catch (e) {
+            // 网格建不出来就退回原来的一行文本，至少面板还在
+            this._log(`panel grid failed, fallback to one line: ${e}\n${e.stack ?? ''}`);
+            this._panelLabel = null;
+            this._panelUp = null;
+            this._panelUpVal = null;
+            this._panelDown = null;
+            this._panelDownVal = null;
+            this._panelCpu = null;
+            this._panelMem = null;
+            this._panelTemp = null;
+            this._panelFallbackLabel = new St.Label({
+                text: 'CPU –  内存 –  ↑ –  ↓ –',
+                y_align: Clutter.ActorAlign.CENTER,
+                style: 'padding: 0 10px;',
+            });
+            this._indicator.add_child(this._panelFallbackLabel);
+        }
+
         try {
             Main.panel.addToStatusArea('sysmon', this._indicator);
         } catch (e) {
@@ -446,55 +612,52 @@ export default class SysMon extends Extension {
         }
     }
 
+    // 一次性把实际布局打出来，便于确认两行两列真的排开了
+    _logGeometry(tag, grid) {
+        GLib.idle_add(GLib.PRIORITY_DEFAULT, () => {
+            try {
+                const d = a => a ? `${Math.round(a.x)},${Math.round(a.y)} ` +
+                    `${Math.round(a.width)}x${Math.round(a.height)}` : '-';
+                this._log(`${tag} geom: box=${d(grid.box)} up=[${d(grid.up)}] ` +
+                    `upVal=[${d(grid.upVal)}] down=[${d(grid.down)}] ` +
+                    `downVal=[${d(grid.downVal)}] cpu=[${d(grid.cpu)}] ` +
+                    `mem=[${d(grid.mem)}] temp=[${d(grid.temp)}]`);
+            } catch (e) {
+                this._log(`${tag} geom failed: ${e}`);
+            }
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
     _buildFloat() {
         if (!this._floatEnabled() || this._float)
             return;
 
-        const box = new St.BoxLayout({
-            vertical: true,
+        // 第一行温度，下面三列：箭头 | 网速数值 | CPU / 内存
+        const grid = this._buildGrid({
+            netSize: 14, sysSize: 13, gap: 14, tempSize: 16,
+        });
+
+        // 用 St.Bin 包一层，好让主题 padding / 圆角 / 背景正常生效
+        const box = new St.Bin({
+            child: grid.box,
             reactive: true,
             track_hover: true,
             can_focus: false,
-        });
-
-        // 第一行温度，第二行 CPU / 内存，第三行网速
-        const tempLabel = new St.Label({
-            text: '— °C',
             x_align: Clutter.ActorAlign.CENTER,
-            style: 'color: #ffffff; font-size: 15px; font-weight: 600;',
+            y_align: Clutter.ActorAlign.CENTER,
         });
-
-        const sysLabel = new St.Label({
-            text: 'CPU – · 内存 –',
-            x_align: Clutter.ActorAlign.CENTER,
-            style: 'color: rgba(255,255,255,0.72); font-size: 11px;',
-        });
-
-        const netRow = new St.BoxLayout({
-            vertical: false,
-            x_align: Clutter.ActorAlign.CENTER,
-            style: 'spacing: 10px; margin-top: 1px;',
-        });
-        const down = new St.Label({
-            text: '↓ –',
-            style: 'color: #8ecfff; font-size: 13px; font-weight: 500;',
-        });
-        const up = new St.Label({
-            text: '↑ –',
-            style: 'color: #ffc46b; font-size: 13px; font-weight: 500;',
-        });
-        netRow.add_child(up);
-        netRow.add_child(down);
-
-        box.add_child(tempLabel);
-        box.add_child(sysLabel);
-        box.add_child(netRow);
+        this._log('float: 3-column grid (arrow | net | cpu+mem)');
+        this._logGeometry('float', grid);
 
         this._float = box;
-        this._floatDown = down;
-        this._floatUp = up;
-        this._floatSub = sysLabel;
-        this._floatTemp = tempLabel;
+        this._floatDown = grid.down;
+        this._floatDownVal = grid.downVal;
+        this._floatUp = grid.up;
+        this._floatUpVal = grid.upVal;
+        this._floatCpu = grid.cpu;
+        this._floatMem = grid.mem;
+        this._floatTemp = grid.temp;
         this._styleFloat();
 
         // 先把拖拽挂好，再上 chrome；addChrome 若中途失败，改用 uiGroup 兜底，
@@ -1049,13 +1212,20 @@ export default class SysMon extends Extension {
         }
     }
 
+    // 悬浮窗和顶栏各有一个温度标签，一次写完
     _applyWeatherText() {
-        if (!this._floatTemp)
-            return;
-        const target = this._weatherEnabled() ? (this._weatherText || '— °C') : '';
-        if (this._floatTemp.text !== target) {
-            this._floatTemp.text = target;
-            this._floatTemp.visible = this._weatherEnabled();
+        const on = this._weatherEnabled();
+        const full = this._weatherText || '— °C';
+        // 面板那一列只有一格宽，只放「图标 + 温度」，天气描述放长会把面板撑宽
+        const dot = full.indexOf(' · ');
+        const short = dot > 0 ? full.slice(0, dot) : full;
+        for (const [label, text] of [[this._floatTemp, full], [this._panelTemp, short]]) {
+            if (!label)
+                continue;
+            const t = on ? text : '';
+            if (label.text !== t)
+                label.text = t;
+            label.visible = !!t;
         }
     }
 
@@ -1091,13 +1261,7 @@ export default class SysMon extends Extension {
         this._cpuTxt = cpuTxt;
         this._memTxt = memTxt;
 
-        if (this._floatSub) {
-            const text = `CPU ${cpuTxt} · 内存 ${memTxt}`;
-            if (this._floatSub.text !== text)
-                this._floatSub.text = text;
-        }
-
-        this._renderPanel();
+        this._renderLabels();
     }
 
     // 网速独立刷新：2.5 秒一次
@@ -1119,31 +1283,34 @@ export default class SysMon extends Extension {
         this._downTxt = downTxt;
         this._upTxt = upTxt;
 
-        if (this._floatDown) {
-            const text = `↓ ${downTxt}`;
-            if (this._floatDown.text !== text)
-                this._floatDown.text = text;
-        }
-
-        if (this._floatUp) {
-            const text = `↑ ${upTxt}`;
-            if (this._floatUp.text !== text)
-                this._floatUp.text = text;
-        }
-
-        this._renderPanel();
+        this._renderLabels();
     }
 
-    // 面板单条文本：CPU/内存用缓存值，网速用缓存值，谁先到谁刷新
-    _renderPanel() {
-        if (!this._panelLabel)
-            return;
-        const cpuTxt = this._cpuTxt ?? '–';
-        const memTxt = this._memTxt ?? '–';
-        const upTxt = this._upTxt ?? '–';
-        const downTxt = this._downTxt ?? '–';
-        const text = `CPU ${cpuTxt}  内存 ${memTxt}  ↑ ${upTxt}  ↓ ${downTxt}`;
-        if (this._panelLabel.text !== text)
-            this._panelLabel.text = text;
+    _setText(label, text) {
+        if (label && label.text !== text)
+            label.text = text;
+    }
+
+    // 三列共用一套渲染：箭头固定不动，数值和 CPU/内存各自刷新，谁先到谁刷
+    _renderLabels() {
+        const up = this._upTxt ?? '–';
+        const down = this._downTxt ?? '–';
+        const cpu = `CPU ${this._cpuTxt ?? '–'}`;
+        const mem = `内存 ${this._memTxt ?? '–'}`;
+
+        for (const l of [this._panelUpVal, this._floatUpVal])
+            this._setText(l, up);
+        for (const l of [this._panelDownVal, this._floatDownVal])
+            this._setText(l, down);
+        for (const l of [this._panelCpu, this._floatCpu])
+            this._setText(l, cpu);
+        for (const l of [this._panelMem, this._floatMem])
+            this._setText(l, mem);
+
+        if (this._panelFallbackLabel) {
+            this._setText(this._panelFallbackLabel,
+                `CPU ${this._cpuTxt ?? '–'}  内存 ${this._memTxt ?? '–'}  ` +
+                `↑ ${this._upTxt ?? '–'}  ↓ ${this._downTxt ?? '–'}`);
+        }
     }
 }
