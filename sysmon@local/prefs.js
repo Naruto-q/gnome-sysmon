@@ -62,6 +62,28 @@ export default class SysMonPreferences extends ExtensionPreferences {
         reset.add_suffix(resetBtn);
         look.add(reset);
 
+        // —— 顶栏字号 ——
+        const panelLook = new Adw.PreferencesGroup({title: '顶栏标签'});
+        lookPage.add(panelLook);
+
+        const panelFs = new Adw.SpinRow({
+            title: '顶栏字号',
+            subtitle: '像素，8 – 18（网速与 CPU/内存）',
+            adjustment: new Gtk.Adjustment({lower: 8, upper: 18, step_increment: 1}),
+        });
+        if (settings)
+            settings.bind('panel-font-size', panelFs, 'value', Gio.SettingsBindFlags.DEFAULT);
+        panelLook.add(panelFs);
+
+        const panelTempFs = new Adw.SpinRow({
+            title: '顶栏天气字号',
+            subtitle: '0 = 跟顶栏时钟一致（默认），8 – 24 为固定像素',
+            adjustment: new Gtk.Adjustment({lower: 0, upper: 24, step_increment: 1}),
+        });
+        if (settings)
+            settings.bind('panel-temp-size', panelTempFs, 'value', Gio.SettingsBindFlags.DEFAULT);
+        panelLook.add(panelTempFs);
+
         // —— 采样 ——
         const perfPage = new Adw.PreferencesPage({
             title: '采样',

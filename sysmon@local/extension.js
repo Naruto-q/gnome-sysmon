@@ -277,6 +277,7 @@ export default class SysMon extends Extension {
             s.connect('changed::floating-enabled', () => this._rebuild()),
             s.connect('changed::net-refresh-ms', () => this._restartNetTimer()),
             s.connect('changed::panel-font-size', () => this._rebuild()),
+            s.connect('changed::panel-temp-size', () => this._rebuild()),
             s.connect('changed::weather-enabled', () => {
                 this._restartWeather();
                 this._rebuild();
@@ -357,6 +358,11 @@ export default class SysMon extends Extension {
 
     _panelFontSize() {
         return Math.min(18, Math.max(8, this._int('panel-font-size', 13)));
+    }
+
+    // 顶栏天气列字号：0 = 跟随主题（与顶栏时钟同一个字号），>0 = 固定像素
+    _panelTempSize() {
+        return Math.min(24, Math.max(0, this._int('panel-temp-size', 0)));
     }
 
     _weatherEnabled() {
@@ -470,7 +476,7 @@ export default class SysMon extends Extension {
     // 注意：这个 GNOME 版本上 St.BoxLayout 的 vertical 属性不生效（实测三只
     // BoxLayout 全被排成横向），所以用 Clutter.GridLayout 显式指定行列。
     // 面板用主题默认字色（浅色面板上彩色看不清），悬浮窗用彩色。
-    _buildGrid({netSize = 13, sysSize = 12, gap = 14, colored = true, tempSize = 0,
+    _buildGrid({netSize = 13, sysSize = 12, gap = 14, colored = true, tempSize = null,
         tempPlace = 'top'} = {}) {
         // 列间距统一 4px（箭头↔数字）；数字↔CPU 的间距靠数值 label 的
         // padding-right 补足。用 padding 而不是 margin，是因为 StWidget 的
@@ -491,7 +497,9 @@ export default class SysMon extends Extension {
         let row = 0;
         let temp = null;
         let colBase = 0;
-        if (tempSize > 0) {
+        // tempSize === null → 不建温度标签；0 → 不写 font-size，继承面板主题字号
+        // （顶栏时钟也是继承同一份，所以「跟时间一样大」就是留给它自己继承）；>0 → 固定像素
+        if (tempSize !== null) {
             // 三种摆法：
             //   tempPlace='top'   —— 悬浮窗：温度独占顶部一整行，横跨三列
             //   tempPlace='left'  —— 顶栏面板：温度作为第 1 列，纵向居中贴左边
@@ -501,13 +509,14 @@ export default class SysMon extends Extension {
             const isSide = tempPlace === 'left' || tempPlace === 'right';
             const isLeft = tempPlace === 'left';
             const tempColor = colored ? 'color: #ffffff;' : '';
+            const tempSizeStyle = tempSize > 0 ? `font-size: ${tempSize}px;` : '';
             // 侧边列：靠内侧留 gap 做间隔（左边贴箭头前，右边跟在内存后）
             const sidePad = isLeft ? `padding-right: ${gap}px;` : `padding-left: ${gap}px;`;
             temp = new St.Label({
                 text: '— °C',
                 x_align: isSide ? Clutter.ActorAlign.START : Clutter.ActorAlign.CENTER,
                 y_align: Clutter.ActorAlign.CENTER,
-                style: `${tempColor} font-size: ${tempSize}px; font-weight: 600;` +
+                style: `${tempColor} ${tempSizeStyle} font-weight: 500;` +
                     (isSide ? sidePad : ''),
             });
             if (isSide) {
@@ -555,11 +564,11 @@ export default class SysMon extends Extension {
         this._indicator = new PanelMenu.Button(0.0, 'System Monitor', true);
         try {
             const fs = this._panelFontSize();
-            // 天气列：放在最左边，纵向居中；字号比系统数据小 1px，视觉上退居次要
+            // 天气列：放在最左边，纵向居中，字号默认跟随主题（与顶栏时钟一致）
             const inPanel = this._weatherInPanel();
             const grid = this._buildGrid({
                 netSize: fs, sysSize: fs, gap: 12, colored: false,
-                tempSize: inPanel ? Math.max(9, fs - 1) : 0,
+                tempSize: inPanel ? this._panelTempSize() : null,
                 tempPlace: 'left',
             });
             const bin = new St.Bin({

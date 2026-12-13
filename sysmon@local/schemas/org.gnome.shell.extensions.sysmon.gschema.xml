@@ -87,5 +87,11 @@
       <summary>Panel font size</summary>
       <description>Font size in px for the two-column panel indicator. The panel button height follows automatically.</description>
     </key>
+    <key name="panel-temp-size" type="i">
+      <default>0</default>
+      <range min="0" max="24"/>
+      <summary>Panel weather font size</summary>
+      <description>Font size in px for the weather column in the panel indicator. 0 means inherit the theme font, i.e. the same size as the panel clock.</description>
+    </key>
   </schema>
 </schemalist>
